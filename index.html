@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Gold Smart Signal Bot</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--line:#26364d;--muted:#9db0c8;--txt:#eef5ff;--gold:#f2c35b;--green:#36c98f;--red:#ff6878;--blue:#7cb7ff}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#101b2d,#080d16);color:var(--txt);font:15px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:18px 14px 36px}
+main{max-width:720px;margin:auto}.top{display:flex;align-items:center;justify-content:space-between;gap:12px}.brand{font-weight:800;font-size:20px}.tag{font-size:11px;color:#101827;background:var(--gold);padding:5px 8px;border-radius:20px;font-weight:800}
+.card{background:rgba(18,29,46,.96);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:13px;box-shadow:0 8px 28px #0003}
+.label{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}.price{font-size:34px;font-weight:800;letter-spacing:-1px;margin:5px 0}.small{color:var(--muted);font-size:12px;line-height:1.5}.status{display:flex;align-items:center;gap:8px;font-size:13px}.dot{width:9px;height:9px;border-radius:50%;background:#718096}.dot.on{background:var(--green);box-shadow:0 0 12px #36c98f88}.signal{font-size:27px;font-weight:900;margin:4px 0}.wait{color:var(--gold)}.buy{color:var(--green)}.sell{color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metric{background:#0c1523;border:1px solid #223149;border-radius:12px;padding:11px}.metric b{display:block;font-size:18px;margin-top:3px}
+button{border:0;border-radius:11px;padding:12px 14px;font-weight:800;background:var(--gold);color:#151b26;font-size:14px;width:100%;margin-top:10px}
+button.secondary{background:#25364e;color:var(--txt)}button:disabled{opacity:.5}
+.row{display:flex;gap:9px}.row>*{flex:1}
+table{width:100%;border-collapse:collapse;font-size:13px}td{padding:8px 3px;border-bottom:1px solid #26364d}td:last-child{text-align:right;font-weight:700}
+.warn{border-left:3px solid var(--gold);padding:9px 11px;background:#332b1b66;border-radius:7px;color:#f5d996;font-size:12px;line-height:1.5}
+input{width:100%;background:#0b1524;color:var(--txt);border:1px solid #34465e;border-radius:9px;padding:11px;margin:5px 0 9px}
+a{color:var(--blue)}.footer{font-size:11px;color:var(--muted);text-align:center;margin:18px 0}
+@media(min-width:560px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+</style>
+</head>
+<body><main>
+<div class="top"><div class="brand">🥇 Gold Smart Signal Bot</div><span class="tag">V1 · XAU/USD</span></div>
+<section class="card">
+ <div class="status"><span id="dot" class="dot"></span><span id="conn">Connecting to Pyth Gold feed…</span></div>
+ <div class="label" style="margin-top:15px">Live reference price · USD / troy ounce</div>
+ <div id="price" class="price">—</div>
+ <div class="small" id="updated">Waiting for first market update</div>
+ <div class="warn" style="margin-top:12px">Data source: Pyth Metal.XAU/USD spot feed. This is not the Exness XAUUSDm CFD quote; spread and price can differ.</div>
+</section>
+<section class="card">
+ <div class="label">Latest confirmed M15 signal</div>
+ <div id="signal" class="signal wait">WAIT</div>
+ <div id="reason" class="small">Building 15-minute candles from the live feed. Signals are evaluated only after a candle closes.</div>
+ <div class="grid" style="margin-top:14px">
+  <div class="metric"><span class="label">Entry</span><b id="entry">—</b></div>
+  <div class="metric"><span class="label">Stop loss</span><b id="sl">—</b></div>
+  <div class="metric"><span class="label">Take profit · 1:2</span><b id="tp">—</b></div>
+  <div class="metric"><span class="label">Strength</span><b id="strength">—</b></div>
+ </div>
+</section>
+<section class="card">
+ <div class="label">Indicator dashboard · M15</div>
+ <div class="grid" style="margin-top:10px">
+  <div class="metric"><span class="label">EMA 20</span><b id="ema20">—</b></div>
+  <div class="metric"><span class="label">EMA 50</span><b id="ema50">—</b></div>
+  <div class="metric"><span class="label">RSI 14</span><b id="rsi">—</b></div>
+  <div class="metric"><span class="label">ADX 14</span><b id="adx">—</b></div>
+  <div class="metric"><span class="label">+DI</span><b id="pdi">—</b></div>
+  <div class="metric"><span class="label">−DI</span><b id="mdi">—</b></div>
+  <div class="metric"><span class="label">M15 candles</span><b id="bars">0</b></div>
+  <div class="metric"><span class="label">Confirmations</span><b id="conf">—</b></div>
+ </div>
+</section>
+<section class="card">
+ <div class="label">Risk control · your saved setting</div>
+ <p class="small">Risk per trade is set to 0.01%. Enter your current account balance to apply the risk cap. The app will reject a setup if estimated minimum-lot risk exceeds the cap. Contract specifications must be checked with your broker.</p>
+ <label class="small">Account balance (USD)</label><input id="balance" type="number" min="1" step="0.01" value="80">
+ <label class="small">Minimum lot (MT5 symbol specification)</label><input id="minlot" type="number" min="0.001" step="0.001" value="0.01">
+ <label class="small">Contract size (ounces per 1.00 lot)</label><input id="contract" type="number" min="1" step="1" value="100">
+ <div class="small" id="risk">Risk cap: $0.0080 · Update account values if needed.</div>
+</section>
+<section class="card">
+ <div class="label">Notifications & controls</div>
+ <div class="row"><button id="notify">Enable notifications</button><button class="secondary" id="reconnect">Reconnect feed</button></div>
+ <p class="small" id="notifymsg">Keep this app open for continuous monitoring. Android may suspend browser activity in the background; background push alerts are not included in this V1.</p>
+</section>
+<section class="card">
+ <div class="label">Important operating notes</div>
+ <ul class="small">
+  <li>Trend-following rules: EMA20/50, RSI14, ADX14 ≥ 18, +DI/−DI direction and M15 candle close.</li>
+  <li>4 confirmations = Moderate; 5 = Strong. 2–3 = WAIT.</li>
+  <li>SL uses the recent 10-candle swing; TP is 2× stop distance.</li>
+  <li>Breakout/retest detection and reliable background push alerts are not included in this first live-feed build.</li>
+  <li>At first launch, the app must collect enough closed M15 candles to calculate EMA50/ADX. It will show WAIT until data is sufficient.</li>
+ </ul>
+</section>
+<div class="footer">Signal support only · No orders are placed · Not financial advice</div>
+</main>
+<script>
+const FEED='0x765d2ba906dbc32ca17cc11f5310a89e9ee1f6420508c63861f2f8ba4ee34bb2';
+const STREAM=`https://hermes.pyth.network/v2/updates/price/stream?ids[]=${FEED}`;
+let es=null, price=null, lastPublish=0, candles=[], current=null, lastSignalKey='', notifications=false;
+const $=id=>document.getElementById(id);
+function fmt(x){return Number.isFinite(x)?x.toFixed(2):'—'}
+function candleStart(t){return Math.floor(t/900)*900}
+function setConn(ok,msg){$('dot').className='dot'+(ok?' on':'');$('conn').textContent=msg}
+function acceptPrice(p,t){
+ if(!Number.isFinite(p)||p<=0)return;
+ price=p; $('price').textContent=fmt(p); $('updated').textContent='Feed timestamp: '+new Date(t*1000).toLocaleString();
+ const start=candleStart(t);
+ if(!current){current={time:start,open:p,high:p,low:p,close:p};}
+ else if(start===current.time){current.high=Math.max(current.high,p);current.low=Math.min(current.low,p);current.close=p;}
+ else if(start>current.time){
+   candles.push(current); if(candles.length>600)candles.shift();
+   current={time:start,open:p,high:p,low:p,close:p};
+   evaluate();
+ }
+ renderBars();
+}
+function parseEvent(ev){
+ try{
+  const d=JSON.parse(ev.data);
+  const arr=d.parsed||d.price_feeds||[];
+  for(const x of arr){
+   const pr=x.price||x;
+   const raw=Number(pr.price), expo=Number(pr.expo??pr.exponent??0);
+   const t=Number(pr.publish_time??d.timestamp??Date.now()/1000);
+   if(Number.isFinite(raw)&&Number.isFinite(expo))acceptPrice(raw*Math.pow(10,expo),t);
+  }
+ }catch(e){}
+}
+function connect(){
+ if(es){es.close();es=null}
+ setConn(false,'Connecting to Pyth Gold feed…');
+ try{
+  es=new EventSource(STREAM);
+  es.onopen=()=>setConn(true,'Live feed connected');
+  es.onmessage=parseEvent;
+  es.onerror=()=>setConn(false,'Feed disconnected / reconnecting…');
+ }catch(e){setConn(false,'Could not connect. Check internet and retry.')}
+}
+function ema(values,n){
+ if(values.length<n)return NaN;
+ const k=2/(n+1);let v=values.slice(0,n).reduce((a,b)=>a+b,0)/n;
+ for(let i=n;i<values.length;i++)v=values[i]*k+v*(1-k);
+ return v;
+}
+function rsi(vals,n=14){
+ if(vals.length<n+1)return NaN;
+ let g=0,l=0;for(let i=vals.length-n;i<vals.length;i++){let d=vals[i]-vals[i-1];if(d>0)g+=d;else l-=d;}
+ if(l===0)return 100;const rs=(g/n)/(l/n);return 100-100/(1+rs);
+}
+function adxCalc(bars,n=14){
+ if(bars.length<n*2+1)return {adx:NaN,pdi:NaN,mdi:NaN};
+ let trs=[],pdm=[],mdm=[];
+ for(let i=1;i<bars.length;i++){
+  let a=bars[i],b=bars[i-1],up=a.high-b.high,down=b.low-a.low;
+  trs.push(Math.max(a.high-a.low,Math.abs(a.high-b.close),Math.abs(a.low-b.close)));
+  pdm.push(up>down&&up>0?up:0);mdm.push(down>up&&down>0?down:0);
+ }
+ let dxs=[],pdi=0,mdi=0;
+ for(let i=0;i<trs.length;i++){
+  if(i<n-1)continue;
+  let tr=0,pp=0,mm=0;for(let j=i-n+1;j<=i;j++){tr+=trs[j];pp+=pdm[j];mm+=mdm[j];}
+  pdi=100*pp/(tr||1);mdi=100*mm/(tr||1);dxs.push(100*Math.abs(pdi-mdi)/((pdi+mdi)||1));
+ }
+ if(dxs.length<n)return {adx:NaN,pdi,mdi};
+ return {adx:dxs.slice(-n).reduce((a,b)=>a+b,0)/n,pdi,mdi};
+}
+function evaluate(){
+ const b=candles, closes=b.map(x=>x.close);
+ if(b.length<60){$('reason').textContent=`Collecting closed M15 candles: ${b.length}/60. Keep app open; signals remain WAIT until enough data is available.`;return;}
+ const e20=ema(closes,20),e50=ema(closes,50),rv=rsi(closes),d=adxCalc(b);
+ const last=b[b.length-1],bull=last.close>last.open,bear=last.close<last.open;
+ $('ema20').textContent=fmt(e20);$('ema50').textContent=fmt(e50);$('rsi').textContent=fmt(rv);$('adx').textContent=fmt(d.adx);$('pdi').textContent=fmt(d.pdi);$('mdi').textContent=fmt(d.mdi);
+ let buy=[e20>e50,rv>50,d.adx>=18,d.pdi>d.mdi,bull].filter(Boolean).length;
+ let sell=[e20<e50,rv<50,d.adx>=18,d.mdi>d.pdi,bear].filter(Boolean).length;
+ const dir=buy>=4?'BUY':sell>=4?'SELL':'WAIT',n=Math.max(buy,sell);
+ $('conf').textContent=`${n}/5`; $('strength').textContent=n>=5?'Strong':n===4?'Moderate':'—';
+ if(dir==='WAIT'){showWait('Confirmation incomplete. Wait for a confirmed M15 candle close.');return;}
+ const recent=b.slice(-10),entry=last.close;
+ const swing=dir==='BUY'?Math.min(...recent.map(x=>x.low)):Math.max(...recent.map(x=>x.high));
+ const stop=Math.abs(entry-swing),take=stop*2;
+ if(!stop||!Number.isFinite(stop)){showWait('Swing level unavailable.');return;}
+ const bal=Number($('balance').value),lot=Number($('minlot').value),contract=Number($('contract').value);
+ const cap=bal*0.0001,loss=stop*lot*contract;
+ $('risk').textContent=`Risk cap: $${fmt(cap)} · Estimated minimum-lot loss: $${fmt(loss)}.`;
+ if(!bal||!lot||!contract||loss>cap){showWait(`WAIT – Risk Too High. Estimated minimum-lot loss $${fmt(loss)} exceeds 0.01% risk cap $${fmt(cap)}.`);return;}
+ $('signal').textContent=dir;$('signal').className='signal '+(dir==='BUY'?'buy':'sell');
+ $('entry').textContent=fmt(entry);$('sl').textContent=fmt(swing);$('tp').textContent=fmt(dir==='BUY'?entry+take:entry-take);
+ $('reason').textContent=`${n}/5 confirmations · ${n===5?'Strong':'Moderate'} · Confirmed M15 candle. Reference feed: Pyth spot, not Exness CFD.`;
+ const key=dir+'-'+last.time;
+ if(key!==lastSignalKey){lastSignalKey=key;notifySignal(`${dir} XAU/USD`, `Entry ${fmt(entry)} | SL ${fmt(swing)} | TP ${fmt(dir==='BUY'?entry+take:entry-take)} | ${n}/5 confirmations`);}
+}
+function showWait(msg){$('signal').textContent='WAIT';$('signal').className='signal wait';$('entry').textContent='—';$('sl').textContent='—';$('tp').textContent='—';$('strength').textContent='—';$('reason').textContent=msg;}
+function renderBars(){$('bars').textContent=candles.length+(current?' + live':'');}
+function notifySignal(title,body){if(notifications&&Notification.permission==='granted')new Notification(title,{body});}
+$('notify').onclick=async()=>{if(!('Notification'in window)){$('notifymsg').textContent='This browser does not support notifications.';return;}let p=await Notification.requestPermission();notifications=p==='granted';$('notifymsg').textContent=notifications?'Notifications enabled while this app is active.':'Notification permission was not granted.';};
+$('reconnect').onclick=connect;
+['balance','minlot','contract'].forEach(id=>$(id).addEventListener('input',()=>{const b=Number($('balance').value);$('risk').textContent=`Risk cap: $${fmt(b*0.0001)} (0.01% of balance).`;}));
+if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+connect();
+</script>
+</body></html>
